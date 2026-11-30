@@ -168,7 +168,8 @@ npx supabase status             # يعرض المفاتيح المحلية — �
    | `NEXT_PUBLIC_APP_TIMEZONE` | `Asia/Riyadh` |
    | `CRON_SECRET` | فقط إذا تستخدم Vercel Cron |
 
-5. **Deploy**، ثم حدّث **Site URL** و **Redirect URLs** في Supabase برابط Vercel.
+5. إذا الكود في فرع غير `main`: **Settings ← Environments ← Production ← Branch Tracking** واكتب اسم الفرع، وتأكد إن **Framework Preset = Next.js**.
+6. **Deploy**، ثم حدّث **Site URL** و **Redirect URLs** في Supabase برابط Vercel.
 
 ---
 
