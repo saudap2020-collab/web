@@ -1,5 +1,9 @@
 // متغيرات عامة (تصل للمتصفح). المفتاح السري SUPABASE_SERVICE_ROLE_KEY لا يُقرأ هنا أبداً.
-export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+// نقبل الرابط حتى لو انلصق معه /rest/v1/ أو / في آخره (منسوخ من صفحة Data API)
+export const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "")
+  .trim()
+  .replace(/\/(rest|auth|realtime)\/v1\/?$/, "")
+  .replace(/\/+$/, "");
 export const SUPABASE_ANON_KEY =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
 
