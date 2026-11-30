@@ -189,6 +189,84 @@ test("heartbeat بعد انقطاع طويل يرجع null ويقفل الجلس
   assert.equal(rows[0].ended_reason, "auto_closed");
 });
 
+test("record_idle_gap: رجوع بعد نوم الجهاز يسجّل «بعيد» بأثر رجعي", async () => {
+  // جلسة بدأت قبل 30 دقيقة، الخمول بدأ قبل 15 دقيقة، والموظف رجع الحين
+  await sql(`update public.status_periods set ended_at = now() where user_id=$1 and ended_at is null`, [B.id]);
+  await sql(`update public.work_sessions set ended_at = now(), ended_reason='manual' where user_id=$1 and ended_at is null`, [B.id]);
+  const { data: s, error: e0 } = await B.c.rpc("start_work_session", { p_status: "available" });
+  assert.ifError(e0);
+  await sql(`update public.work_sessions set started_at = now() - interval '30 minutes' where id=$1`, [s.id]);
+  await sql(`update public.status_periods set started_at = now() - interval '30 minutes' where session_id=$1`, [s.id]);
+
+  const { error } = await B.c.rpc("record_idle_gap", {
+    p_since: new Date(Date.now() - 15 * 60_000).toISOString(),
+    p_until: new Date().toISOString(),
+  });
+  assert.ifError(error);
+
+  const { rows } = await sql(
+    `select status, round(extract(epoch from coalesce(ended_at, now()) - started_at) / 60) mins, ended_at is null open
+       from public.status_periods where session_id=$1 order by started_at`,
+    [s.id],
+  );
+  assert.deepEqual(rows.map((r) => [r.status, Number(r.mins), r.open]), [
+    ["available", 15, false],
+    ["away", 15, false],
+    ["available", 0, true],
+  ]);
+
+  // الساعات: 30 دقيقة جلسة − 15 بعيد = 15 صافي
+  const { data: sess } = await B.c.from("work_sessions").select("*").eq("id", s.id).single();
+  const { data: per } = await B.c.from("status_periods").select("*").eq("session_id", s.id);
+  const t = sessionTotals(sess, per);
+  assert.equal(Math.round(t.idleSec / 60), 15);
+  assert.equal(Math.round(t.netSec / 60), 15);
+});
+
+test("record_idle_gap: خمول مستمر + set_session_status(away) بأي ترتيب = فترة «بعيد» وحدة ببدايتها الحقيقية", async () => {
+  await B.c.rpc("end_work_session");
+  const { data: s } = await B.c.rpc("start_work_session");
+  await sql(`update public.work_sessions set started_at = now() - interval '10 minutes' where id=$1`, [s.id]);
+  await sql(`update public.status_periods set started_at = now() - interval '10 minutes' where session_id=$1`, [s.id]);
+  await B.c.rpc("set_session_status", { p_status: "away" });
+  const { error } = await B.c.rpc("record_idle_gap", { p_since: new Date(Date.now() - 3 * 60_000).toISOString(), p_until: null });
+  assert.ifError(error);
+  await B.c.rpc("set_session_status", { p_status: "away" }); // مكررة = بدون تأثير
+  await B.c.rpc("set_session_status", { p_status: "available" });
+  const { rows } = await sql(
+    `select status, round(extract(epoch from coalesce(ended_at, now()) - started_at)/60) m
+       from public.status_periods where session_id=$1 order by started_at`,
+    [s.id],
+  );
+  assert.deepEqual(rows.map((r) => [r.status, Number(r.m)]), [["available", 7], ["away", 3], ["available", 0]]);
+});
+
+test("record_idle_gap: «في اجتماع» يغلب الخمول، وما يتجاوز حدود الجلسة أو المستقبل", async () => {
+  await B.c.rpc("end_work_session");
+  const { data: s } = await B.c.rpc("start_work_session");
+  await B.c.rpc("set_session_status", { p_status: "in_meeting" });
+  await B.c.rpc("record_idle_gap", { p_since: new Date(Date.now() - 60_000).toISOString(), p_until: null });
+  const { rows } = await sql(`select status from public.status_periods where session_id=$1 and ended_at is null`, [s.id]);
+  assert.equal(rows[0].status, "in_meeting");
+
+  await B.c.rpc("set_session_status", { p_status: "available" });
+  const { error } = await B.c.rpc("record_idle_gap", { p_since: "2000-01-01T00:00:00Z", p_until: "2999-01-01T00:00:00Z" });
+  assert.ifError(error);
+  const { rows: r2 } = await sql(
+    `select bool_and(sp.started_at >= ws.started_at and coalesce(sp.ended_at, now()) <= now()) ok,
+            count(*) filter (where sp.ended_at is null) open_count
+       from public.status_periods sp join public.work_sessions ws on ws.id = sp.session_id where ws.id=$1`,
+    [s.id],
+  );
+  assert.equal(r2[0].ok, true);
+  assert.equal(Number(r2[0].open_count), 1);
+});
+
+test("record_idle_gap: الحساب المعلّق أو بدون تسجيل ما يقدر يستدعيها", async () => {
+  const { error } = await anonClient().rpc("record_idle_gap", { p_since: new Date().toISOString() });
+  assert.ok(error);
+});
+
 test("pg_cron مجدول كل 5 دقائق", async () => {
   const { rows } = await sql(`select schedule, command from cron.job where jobname = 'close-stale-work-sessions'`);
   assert.equal(rows.length, 1);

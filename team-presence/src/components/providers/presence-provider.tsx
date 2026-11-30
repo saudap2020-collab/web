@@ -21,6 +21,16 @@ interface PresenceContextValue {
   setMessage: (message: string | null) => void;
   /** الحضور اللحظي لكل الفريق: userId → meta */
   online: Map<string, PresenceMeta>;
+  /**
+   * اشتراك في "فترات الخمول" بتوقيتها الحقيقي (حتى لو كان الجهاز نايم أو التبويب مجمّد).
+   * until = null يعني الموظف ما زال خاملاً.
+   */
+  onIdleGap: (cb: (gap: IdleGap) => void) => () => void;
+}
+
+export interface IdleGap {
+  since: Date;
+  until: Date | null;
 }
 
 const PresenceContext = createContext<PresenceContextValue | null>(null);
@@ -124,9 +134,32 @@ export function PresenceProvider({ userId, children }: { userId: string; childre
   // ---- كشف الخمول ----
   const idleRef = useRef(false);
   idleRef.current = idle;
+  const manualRef = useRef(manual);
+  manualRef.current = manual;
+  const gapListeners = useRef(new Set<(gap: IdleGap) => void>());
+  const onIdleGap = useCallback((cb: (gap: IdleGap) => void) => {
+    gapListeners.current.add(cb);
+    return () => {
+      gapListeners.current.delete(cb);
+    };
+  }, []);
   useEffect(() => {
     let lastLocal = Date.now();
     let lastShared = 0;
+
+    const readShared = () => {
+      try {
+        return Number(localStorage.getItem(ACTIVITY_KEY)) || 0;
+      } catch {
+        return 0;
+      }
+    };
+
+    // الحالة اليدوية (في اجتماع / لا تزعج / برجع بعد شوي) تغلب الخمول، فما نسجّل فجوة
+    const emitGap = (gap: IdleGap) => {
+      if (manualRef.current !== null) return;
+      gapListeners.current.forEach((cb) => cb(gap));
+    };
 
     const onActivity = (e: Event) => {
       // المتصفح يطلق mousemove "وهمي" (بدون حركة) لما تتغير الصفحة تحت مؤشر ثابت،
@@ -137,6 +170,16 @@ export function PresenceProvider({ userId, children }: { userId: string; childre
         if (m.movementX === 0 && m.movementY === 0) return;
       }
       const now = Date.now();
+
+      // رجوع بعد غياب ما لاحظه المؤقت (الجهاز نام، الشاشة انقفلت، أو المتصفح جمّد التبويب):
+      // نسجّل فترة "بعيد" بأثر رجعي من لحظة بداية الخمول الفعلية
+      if (!idleRef.current && now - lastLocal >= IDLE_TIMEOUT_MS) {
+        const latest = Math.max(lastLocal, readShared());
+        if (now - latest >= IDLE_TIMEOUT_MS) {
+          emitGap({ since: new Date(latest + IDLE_TIMEOUT_MS), until: new Date(now) });
+        }
+      }
+
       lastLocal = now;
       if (idleRef.current) setIdle(false); // يرجع "متاح" فوراً
       // مشاركة "آخر نشاط" مع باقي التبويبات بحد أقصى مرة كل 15 ثانية
@@ -149,12 +192,17 @@ export function PresenceProvider({ userId, children }: { userId: string; childre
     };
 
     const check = () => {
-      let shared = 0;
-      try {
-        shared = Number(localStorage.getItem(ACTIVITY_KEY)) || 0;
-      } catch {}
-      const isIdle = Date.now() - Math.max(lastLocal, shared) >= IDLE_TIMEOUT_MS;
+      const latest = Math.max(lastLocal, readShared());
+      const isIdle = Date.now() - latest >= IDLE_TIMEOUT_MS;
+      if (isIdle && !idleRef.current) {
+        // بداية الخمول الحقيقية = آخر نشاط + المهلة (حتى لو تأخر المؤقت بسبب إبطاء المتصفح)
+        emitGap({ since: new Date(latest + IDLE_TIMEOUT_MS), until: null });
+      }
       if (isIdle !== idleRef.current) setIdle(isIdle);
+    };
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") check();
     };
 
     const onStorage = (e: StorageEvent) => {
@@ -163,10 +211,16 @@ export function PresenceProvider({ userId, children }: { userId: string; childre
 
     ACTIVITY_EVENTS.forEach((ev) => window.addEventListener(ev, onActivity, { passive: true, capture: true }));
     window.addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", onVisible);
+    document.addEventListener("resume", check);
+    window.addEventListener("pageshow", check);
     const iv = window.setInterval(check, Math.min(5_000, IDLE_TIMEOUT_MS / 4));
     return () => {
       ACTIVITY_EVENTS.forEach((ev) => window.removeEventListener(ev, onActivity, { capture: true }));
       window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", onVisible);
+      document.removeEventListener("resume", check);
+      window.removeEventListener("pageshow", check);
       window.clearInterval(iv);
     };
   }, []);
@@ -274,8 +328,8 @@ export function PresenceProvider({ userId, children }: { userId: string; childre
   }, [meta, track]);
 
   const value = useMemo<PresenceContextValue>(
-    () => ({ status, manual, message, since, idle, connection, setManual, setMessage, online }),
-    [status, manual, message, since, idle, connection, setManual, setMessage, online],
+    () => ({ status, manual, message, since, idle, connection, setManual, setMessage, online, onIdleGap }),
+    [status, manual, message, since, idle, connection, setManual, setMessage, online, onIdleGap],
   );
 
   return <PresenceContext.Provider value={value}>{children}</PresenceContext.Provider>;

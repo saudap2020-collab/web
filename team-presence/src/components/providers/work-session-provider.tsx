@@ -33,7 +33,7 @@ export function WorkSessionProvider({
   initialSession: WorkSession | null;
   children: React.ReactNode;
 }) {
-  const { status } = usePresence();
+  const { status, onIdleGap } = usePresence();
   const [session, setSession] = useState<WorkSession | null>(initialSession);
   const [busy, setBusy] = useState(false);
   const sessionRef = useRef(session);
@@ -107,6 +107,19 @@ export function WorkSessionProvider({
       window.removeEventListener("online", beat);
     };
   }, [beat]);
+
+  // ---- فترات الخمول بتوقيتها الحقيقي (تشمل نوم الجهاز وتجميد التبويب) ----
+  useEffect(
+    () =>
+      onIdleGap((gap) => {
+        if (!sessionRef.current) return;
+        void createClient().rpc("record_idle_gap", {
+          p_since: gap.since.toISOString(),
+          p_until: gap.until ? gap.until.toISOString() : null,
+        });
+      }),
+    [onIdleGap],
+  );
 
   // ---- تسجيل فترات الحالة داخل الجلسة (فقط عند التغيّر الفعلي) ----
   const lastSent = useRef<string | null>(null);

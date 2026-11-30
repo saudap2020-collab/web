@@ -200,6 +200,38 @@ try {
     assert.deepEqual(seq.slice(0, 3), ["available", "away", "available"], seq.join(","));
   });
 
+  await check("تجميد التبويب (قفل الشاشة / نوم الجهاز): «بعيد» يتسجل بأثر رجعي عند الرجوع", async () => {
+    await B.mouse.move(400, 420);
+    await B.mouse.move(430, 450);
+    await B.waitForTimeout(1500);
+    const cdp = await B.context().newCDPSession(B);
+    // نفس اللي يسويه Chrome للتبويبات بالخلفية: كل المؤقتات والكود يوقف
+    await cdp.send("Page.setWebLifecycleState", { state: "frozen" });
+    const frozenAt = Date.now();
+    await new Promise((r) => setTimeout(r, 40_000)); // مهلة الخمول في الاختبار 20 ثانية
+    await cdp.send("Page.setWebLifecycleState", { state: "active" });
+    await B.mouse.move(300, 300);
+    await B.mouse.move(340, 360);
+    await B.waitForTimeout(2500);
+    const { rows } = await sql(
+      `select extract(epoch from started_at) * 1000 s, extract(epoch from coalesce(ended_at, now()) - started_at) secs
+         from public.status_periods where session_id=$1 and status='away' order by started_at desc limit 1`,
+      [sessionId],
+    );
+    assert.ok(rows.length, "لازم تتسجل فترة بعيد");
+    const secs = Number(rows[0].secs);
+    // الغياب ~41.5 ثانية − 20 ثانية مهلة = ~21 ثانية بعيد
+    assert.ok(secs >= 15 && secs <= 30, `مدة البعيد ${secs}`);
+    // بدأت بعد آخر حركة بـ 20 ثانية تقريباً (مو لحظة الرجوع)
+    const startDelta = (Number(rows[0].s) - (frozenAt - 1500)) / 1000;
+    assert.ok(startDelta >= 17 && startDelta <= 24, `بداية البعيد بعد ${startDelta}ث من آخر حركة`);
+    const { rows: open } = await sql(
+      "select status from public.status_periods where session_id=$1 and ended_at is null",
+      [sessionId],
+    );
+    assert.equal(open[0].status, "available");
+  });
+
   await check("إنهاء الدوام والساعات = الجلسة − بعيد", async () => {
     await B.getByTestId("end-shift").click();
     await B.getByTestId("confirm-end-shift").click();
