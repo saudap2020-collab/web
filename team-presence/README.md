@@ -98,6 +98,8 @@ select cron.schedule('close-stale-work-sessions', '*/5 * * * *',
 إذا ما تبي pg_cron، احذف المهمة (`select cron.unschedule('close-stale-work-sessions');`) واعتمد على Vercel Cron:
 الملف `vercel.json` يستدعي `/api/cron/close-sessions` كل 5 دقائق، والمسار يتحقق من `CRON_SECRET`.
 
+> ملف `vercel.json` مضبوط على **مرة يومياً** (احتياط فقط) لأن خطة Hobby ترفض أي جدول أكثر من مرة باليوم ويفشل البناء. لو عندك Pro وتبيه بدل pg_cron غيّره إلى `*/5 * * * *`.
+>
 > ⚠️ خطة Vercel المجانية (Hobby) تسمح بتشغيل الـ Cron **مرة يومياً فقط**. للإغلاق كل 5 دقائق استخدم pg_cron (متاح في كل خطط Supabase) أو خطة Vercel Pro.
 > وجود الاثنين معاً ما يضر: الدالة آمنة للتكرار.
 
