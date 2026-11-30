@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/env";
 
 /** صفحات متاحة بدون تسجيل دخول */
-const PUBLIC_PREFIXES = ["/login", "/signup", "/forgot-password", "/auth", "/privacy", "/api/cron"];
+const PUBLIC_PREFIXES = ["/login", "/signup", "/forgot-password", "/auth", "/privacy", "/api/cron", "/api/health"];
 /** صفحات الدخول: المستخدم المسجّل يتحوّل منها للوحة */
 const GUEST_ONLY = ["/login", "/signup", "/forgot-password"];
 /** صفحات مسموحة لحساب بانتظار الموافقة أو معطّل */
