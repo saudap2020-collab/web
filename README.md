@@ -19,3 +19,10 @@
 ## تغيير رابط الإكسل
 
 Settings ← Secrets and variables ← Actions ← أضف `EXCEL_SHARE_URL` بالرابط الجديد.
+
+---
+
+## تطبيق «حاضر» — إدارة فريق العمل عن بُعد
+
+مشروع مستقل داخل المجلد [`team-presence/`](team-presence/) (Next.js + Supabase): حالة الفريق لحظياً، حساب ساعات العمل، وإدارة المستخدمين.
+التفاصيل والتشغيل والرفع على Vercel في [`team-presence/README.md`](team-presence/README.md).
