@@ -16,6 +16,7 @@ export function translateAuthError(message: string | undefined | null): string {
   if (m.includes("expired") || m.includes("invalid") && m.includes("token")) return "الرابط منتهي أو غير صالح";
   if (m.includes("unable to validate email") || m.includes("invalid email")) return "صيغة الإيميل غير صحيحة";
   if (m.includes("signups not allowed")) return "التسجيل مقفل حالياً";
+  if (m.includes("fetch timeout")) return "الخادم ما رد خلال 15 ثانية. تأكد من رابط ومفتاح Supabase في إعدادات Vercel";
   if (m.includes("fetch")) return "تعذّر الاتصال بالخادم، تأكد من الإنترنت";
   return message ?? "حدث خطأ غير متوقع";
 }

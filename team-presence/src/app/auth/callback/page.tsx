@@ -49,8 +49,7 @@ function Callback() {
           if (error) throw error;
         }
       }
-      router.replace(next);
-      router.refresh();
+      window.location.assign(next);
     })().catch((e: Error) => setError(translateAuthError(e.message)));
   }, [params, router]);
 

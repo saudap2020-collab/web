@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,6 @@ import { createClient } from "@/lib/supabase/client";
 import { safeNext, translateAuthError } from "@/lib/auth-errors";
 
 export function LoginForm() {
-  const router = useRouter();
   const params = useSearchParams();
   const [error, setError] = useState<string | null>(params.get("error"));
   const [loading, setLoading] = useState(false);
@@ -23,17 +22,22 @@ export function LoginForm() {
     const form = new FormData(e.currentTarget);
     setLoading(true);
     setError(null);
-    const { error } = await createClient().auth.signInWithPassword({
-      email: String(form.get("email")).trim(),
-      password: String(form.get("password")),
-    });
+    const timeout = new Promise<{ error: Error }>((resolve) =>
+      setTimeout(() => resolve({ error: new Error("fetch timeout") }), 15_000),
+    );
+    const { error } = await Promise.race([
+      createClient().auth.signInWithPassword({
+        email: String(form.get("email")).trim(),
+        password: String(form.get("password")),
+      }),
+      timeout,
+    ]);
     if (error) {
       setError(translateAuthError(error.message));
       setLoading(false);
       return;
     }
-    router.replace(safeNext(params.get("next")));
-    router.refresh();
+    window.location.assign(safeNext(params.get("next")));
   }
 
   return (

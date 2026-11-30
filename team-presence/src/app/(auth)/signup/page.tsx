@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Loader2, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,7 +12,6 @@ import { createClient } from "@/lib/supabase/client";
 import { translateAuthError } from "@/lib/auth-errors";
 
 export default function SignupPage() {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -49,8 +47,7 @@ export default function SignupPage() {
     }
     if (data.session) {
       // بدون تأكيد إيميل: الـ middleware يوجّهه للوحة أو لصفحة الانتظار
-      router.replace("/dashboard");
-      router.refresh();
+      window.location.assign("/dashboard");
     } else {
       setSentTo(email);
     }
