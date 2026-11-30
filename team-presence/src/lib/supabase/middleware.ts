@@ -52,7 +52,21 @@ export async function updateSession(request: NextRequest) {
 
   if (matches(path, PUBLIC_PREFIXES) && !matches(path, GUEST_ONLY)) return response;
 
-  const { data: profile } = await supabase.from("profiles").select("role, status").eq("id", user.id).maybeSingle();
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, status")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    // خطأ في قاعدة البيانات (مثلاً صلاحيات ناقصة) — لا نطلّع المستخدم بصمت
+    if (matches(path, GUEST_ONLY)) return response;
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    url.search = "";
+    url.searchParams.set("error", `تعذّر قراءة الحساب من قاعدة البيانات: ${profileError.message}`);
+    return NextResponse.redirect(url);
+  }
 
   if (!profile) {
     // الحساب محذوف
