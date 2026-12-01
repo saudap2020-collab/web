@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, ChevronDown, MessageSquareText, Sparkles, WifiOff } from "lucide-react";
+import { Check, ChevronDown, MessageSquareText, MonitorCheck, MonitorSmartphone, MonitorX, Sparkles, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { StatusDot } from "@/components/status-dot";
 import { usePresence } from "@/components/providers/presence-provider";
 import { MAX_STATUS_MESSAGE, STATUS_META, type ManualStatus } from "@/lib/presence";
+import { toast } from "sonner";
 
 const OPTIONS: { value: ManualStatus | null; label: string; hint: string }[] = [
   { value: null, label: "تلقائي", hint: "متاح، ويصير بعيد بعد 5 دقائق بدون حركة" },
@@ -26,7 +27,7 @@ const OPTIONS: { value: ManualStatus | null; label: string; hint: string }[] = [
 ];
 
 export function StatusPicker() {
-  const { status, manual, message, setManual, setMessage, connection } = usePresence();
+  const { status, manual, message, setManual, setMessage, connection, systemIdle, enableSystemIdle } = usePresence();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
 
@@ -71,6 +72,37 @@ export function StatusPicker() {
             <MessageSquareText />
             {message ? <span className="truncate">«{message}»</span> : "إضافة رسالة حالة"}
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {systemIdle === "granted" && (
+            <DropdownMenuItem disabled className="text-xs" data-testid="system-idle-on">
+              <MonitorCheck className="text-emerald-600" />
+              الحركة في أي برنامج على جهازك تنحسب
+            </DropdownMenuItem>
+          )}
+          {systemIdle === "prompt" && (
+            <DropdownMenuItem
+              className="text-xs"
+              onSelect={async () => {
+                const r = await enableSystemIdle();
+                if (r === "granted") toast.success("تم التفعيل: الحركة في أي برنامج تنحسب");
+              }}
+            >
+              <MonitorSmartphone className="text-primary" />
+              احسب الحركة في أي برنامج (تفعيل)
+            </DropdownMenuItem>
+          )}
+          {systemIdle === "denied" && (
+            <DropdownMenuItem disabled className="text-xs">
+              <MonitorX />
+              كشف الحركة على الجهاز مرفوض — فعّله من إعدادات الموقع
+            </DropdownMenuItem>
+          )}
+          {systemIdle === "unsupported" && (
+            <DropdownMenuItem disabled className="text-xs">
+              <MonitorX />
+              متصفحك يحسب الحركة داخل الصفحة فقط (Chrome أو Edge تدعم الجهاز كامل)
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 

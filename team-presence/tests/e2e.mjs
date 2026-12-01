@@ -232,6 +232,51 @@ try {
     assert.equal(open[0].status, "available");
   });
 
+  await check("كشف الحركة على مستوى الجهاز: الشغل في برنامج ثاني يبقيه «متاح»، والخمول أو قفل الشاشة = «بعيد»", async () => {
+    const pickerText = () => B.getByTestId("status-picker").first().textContent();
+    // بدون إذن: الشريط يطلب التفعيل
+    await B.getByTestId("system-idle-banner").waitFor();
+
+    const bcdp = await browser.newBrowserCDPSession();
+    const { targetInfo } = await (await B.context().newCDPSession(B)).send("Target.getTargetInfo");
+    const browserContextId = targetInfo.browserContextId;
+    await bcdp.send("Browser.grantPermissions", { permissions: ["idleDetection"], origin: BASE, browserContextId });
+    await B.reload();
+    await B.getByTestId("shift-timer").waitFor();
+    assert.equal(await B.getByTestId("system-idle-banner").count(), 0);
+    await B.getByTestId("status-picker").first().click();
+    await B.getByTestId("system-idle-on").waitFor();
+    await B.keyboard.press("Escape");
+
+    const cdp = await B.context().newCDPSession(B);
+    // المستخدم يشتغل في برنامج ثاني: ما فيه أي حدث داخل الصفحة لمدة أطول من مهلة الخمول (20ث)
+    await cdp.send("Emulation.setIdleOverride", { isUserActive: true, isScreenUnlocked: true });
+    await B.waitForTimeout(30_000);
+    assert.match(await pickerText(), /متاح/, "لازم يبقى متاح لأنه نشط على الجهاز");
+
+    // خامل على مستوى الجهاز
+    await cdp.send("Emulation.setIdleOverride", { isUserActive: false, isScreenUnlocked: true });
+    await B.getByTestId("status-picker").first().filter({ hasText: "بعيد" }).waitFor({ timeout: 10_000 });
+    await B.waitForTimeout(1500);
+    let { rows } = await sql("select status from public.status_periods where session_id=$1 and ended_at is null", [sessionId]);
+    assert.equal(rows[0].status, "away");
+
+    // رجع
+    await cdp.send("Emulation.setIdleOverride", { isUserActive: true, isScreenUnlocked: true });
+    await B.getByTestId("status-picker").first().filter({ hasText: "متاح" }).waitFor({ timeout: 10_000 });
+
+    // قفل الشاشة = بعيد حتى لو فيه حركة مسجلة
+    await cdp.send("Emulation.setIdleOverride", { isUserActive: true, isScreenUnlocked: false });
+    await B.getByTestId("status-picker").first().filter({ hasText: "بعيد" }).waitFor({ timeout: 10_000 });
+    await cdp.send("Emulation.setIdleOverride", { isUserActive: true, isScreenUnlocked: true });
+    await B.getByTestId("status-picker").first().filter({ hasText: "متاح" }).waitFor({ timeout: 10_000 });
+    await B.waitForTimeout(1500);
+    ({ rows } = await sql("select status from public.status_periods where session_id=$1 and ended_at is null", [sessionId]));
+    assert.equal(rows[0].status, "available");
+    await cdp.send("Emulation.clearIdleOverride");
+    await bcdp.send("Browser.resetPermissions", { browserContextId });
+  });
+
   await check("إنهاء الدوام والساعات = الجلسة − بعيد", async () => {
     await B.getByTestId("end-shift").click();
     await B.getByTestId("confirm-end-shift").click();

@@ -26,7 +26,29 @@ interface PresenceContextValue {
    * until = null يعني الموظف ما زال خاملاً.
    */
   onIdleGap: (cb: (gap: IdleGap) => void) => () => void;
+  /** حالة صلاحية كشف الحركة على مستوى الجهاز */
+  systemIdle: SystemIdleState;
+  /** يطلب الإذن (لازم من ضغطة زر) ويشغّل الكشف على مستوى الجهاز */
+  enableSystemIdle: () => Promise<SystemIdleState>;
 }
+
+// أنواع مبسطة لـ IdleDetector (غير موجودة في lib.dom بعد)
+interface IdleDetectorLike extends EventTarget {
+  userState: "active" | "idle" | null;
+  screenState: "locked" | "unlocked" | null;
+  start(opts: { threshold: number; signal?: AbortSignal }): Promise<void>;
+}
+interface IdleDetectorCtor {
+  new (): IdleDetectorLike;
+  requestPermission(): Promise<"granted" | "denied">;
+}
+const getIdleDetector = (): IdleDetectorCtor | null =>
+  typeof window !== "undefined" && "IdleDetector" in window
+    ? ((window as unknown as { IdleDetector: IdleDetectorCtor }).IdleDetector)
+    : null;
+
+/** كشف الخمول على مستوى الجهاز (Idle Detection API — Chrome/Edge) */
+export type SystemIdleState = "unsupported" | "prompt" | "granted" | "denied";
 
 export interface IdleGap {
   since: Date;
@@ -137,6 +159,13 @@ export function PresenceProvider({ userId, children }: { userId: string; childre
   const manualRef = useRef(manual);
   manualRef.current = manual;
   const gapListeners = useRef(new Set<(gap: IdleGap) => void>());
+  /** true = كاشف الجهاز شغّال، فهو اللي يقرر الخمول (مو أحداث الصفحة) */
+  const systemOnRef = useRef(false);
+  // الحالة اليدوية (في اجتماع / لا تزعج / برجع بعد شوي) تغلب الخمول، فما نسجّل فجوة
+  const emitGap = useCallback((gap: IdleGap) => {
+    if (manualRef.current !== null) return;
+    gapListeners.current.forEach((cb) => cb(gap));
+  }, []);
   const onIdleGap = useCallback((cb: (gap: IdleGap) => void) => {
     gapListeners.current.add(cb);
     return () => {
@@ -155,12 +184,6 @@ export function PresenceProvider({ userId, children }: { userId: string; childre
       }
     };
 
-    // الحالة اليدوية (في اجتماع / لا تزعج / برجع بعد شوي) تغلب الخمول، فما نسجّل فجوة
-    const emitGap = (gap: IdleGap) => {
-      if (manualRef.current !== null) return;
-      gapListeners.current.forEach((cb) => cb(gap));
-    };
-
     const onActivity = (e: Event) => {
       // المتصفح يطلق mousemove "وهمي" (بدون حركة) لما تتغير الصفحة تحت مؤشر ثابت،
       // مثلاً لحظة تحوّل الحالة إلى "بعيد". نتجاهله حتى لا ترجع الحالة "متاح" بدون حركة حقيقية.
@@ -173,7 +196,8 @@ export function PresenceProvider({ userId, children }: { userId: string; childre
 
       // رجوع بعد غياب ما لاحظه المؤقت (الجهاز نام، الشاشة انقفلت، أو المتصفح جمّد التبويب):
       // نسجّل فترة "بعيد" بأثر رجعي من لحظة بداية الخمول الفعلية
-      if (!idleRef.current && now - lastLocal >= IDLE_TIMEOUT_MS) {
+      // (إذا كاشف الجهاز شغّال، غياب الأحداث عن الصفحة ما يعني خمول: ممكن يشتغل في برنامج ثاني)
+      if (!systemOnRef.current && !idleRef.current && now - lastLocal >= IDLE_TIMEOUT_MS) {
         const latest = Math.max(lastLocal, readShared());
         if (now - latest >= IDLE_TIMEOUT_MS) {
           emitGap({ since: new Date(latest + IDLE_TIMEOUT_MS), until: new Date(now) });
@@ -192,6 +216,7 @@ export function PresenceProvider({ userId, children }: { userId: string; childre
     };
 
     const check = () => {
+      if (systemOnRef.current) return; // كاشف الجهاز يتولى القرار
       const latest = Math.max(lastLocal, readShared());
       const isIdle = Date.now() - latest >= IDLE_TIMEOUT_MS;
       if (isIdle && !idleRef.current) {
@@ -223,7 +248,75 @@ export function PresenceProvider({ userId, children }: { userId: string; childre
       window.removeEventListener("pageshow", check);
       window.clearInterval(iv);
     };
-  }, []);
+  }, [emitGap]);
+
+  // ---- كشف الخمول على مستوى الجهاز (أي حركة ماوس أو كيبورد في أي برنامج) ----
+  // المتصفح يعطينا بس: نشط/خامل، والشاشة مقفلة/مفتوحة. بدون أي تفاصيل ثانية.
+  const [systemIdle, setSystemIdle] = useState<SystemIdleState>("unsupported");
+  const detectorAbort = useRef<AbortController | null>(null);
+
+  const startSystemDetector = useCallback(async () => {
+    const Ctor = getIdleDetector();
+    if (!Ctor || detectorAbort.current) return;
+    const controller = new AbortController();
+    try {
+      const detector = new Ctor();
+      const apply = () => {
+        const isIdle = detector.userState === "idle" || detector.screenState === "locked";
+        if (isIdle && !idleRef.current) {
+          // الخمول يبدأ الحين (المتصفح ينبّهنا بعد مرور المهلة) أو لحظة قفل الشاشة
+          emitGap({ since: new Date(), until: null });
+        }
+        if (isIdle !== idleRef.current) setIdle(isIdle);
+      };
+      detector.addEventListener("change", apply);
+      // أقل مهلة يسمح بها المتصفح دقيقة
+      await detector.start({ threshold: Math.max(60_000, IDLE_TIMEOUT_MS), signal: controller.signal });
+      detectorAbort.current = controller;
+      systemOnRef.current = true;
+      apply();
+    } catch {
+      systemOnRef.current = false;
+      detectorAbort.current = null;
+    }
+  }, [emitGap]);
+
+  useEffect(() => {
+    if (!getIdleDetector()) return;
+    let cancelled = false;
+    (async () => {
+      let state: SystemIdleState = "prompt";
+      try {
+        const p = await navigator.permissions.query({ name: "idle-detection" as PermissionName });
+        state = p.state as SystemIdleState;
+      } catch {
+        /* بعض المتصفحات ما تدعم الاستعلام */
+      }
+      if (cancelled) return;
+      setSystemIdle(state);
+      if (state === "granted") void startSystemDetector();
+    })();
+    return () => {
+      cancelled = true;
+      detectorAbort.current?.abort();
+      detectorAbort.current = null;
+      systemOnRef.current = false;
+    };
+  }, [startSystemDetector]);
+
+  const enableSystemIdle = useCallback(async (): Promise<SystemIdleState> => {
+    const Ctor = getIdleDetector();
+    if (!Ctor) return "unsupported";
+    let result: SystemIdleState = "denied";
+    try {
+      result = await Ctor.requestPermission();
+    } catch {
+      result = "denied";
+    }
+    setSystemIdle(result);
+    if (result === "granted") await startSystemDetector();
+    return result;
+  }, [startSystemDetector]);
 
   // ---- قناة الحضور ----
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -328,8 +421,21 @@ export function PresenceProvider({ userId, children }: { userId: string; childre
   }, [meta, track]);
 
   const value = useMemo<PresenceContextValue>(
-    () => ({ status, manual, message, since, idle, connection, setManual, setMessage, online, onIdleGap }),
-    [status, manual, message, since, idle, connection, setManual, setMessage, online, onIdleGap],
+    () => ({
+      status,
+      manual,
+      message,
+      since,
+      idle,
+      connection,
+      setManual,
+      setMessage,
+      online,
+      onIdleGap,
+      systemIdle,
+      enableSystemIdle,
+    }),
+    [status, manual, message, since, idle, connection, setManual, setMessage, online, onIdleGap, systemIdle, enableSystemIdle],
   );
 
   return <PresenceContext.Provider value={value}>{children}</PresenceContext.Provider>;

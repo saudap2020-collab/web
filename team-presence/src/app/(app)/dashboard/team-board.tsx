@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { UserAvatar } from "@/components/user-avatar";
 import { StatusDot } from "@/components/status-dot";
 import { usePresence } from "@/components/providers/presence-provider";
+import { SystemIdleBanner } from "@/components/system-idle-banner";
 import { STATUS_DISPLAY_ORDER, STATUS_META } from "@/lib/presence";
 import { timeAgo } from "@/lib/time";
 import type { PresenceStatus, TeamMember } from "@/lib/types";
@@ -98,6 +99,8 @@ export function TeamBoard({ members, meId }: { members: TeamMember[]; meId: stri
           </Badge>
         )}
       </PageHeader>
+
+      <SystemIdleBanner />
 
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center">
         <div className="relative lg:w-72">
