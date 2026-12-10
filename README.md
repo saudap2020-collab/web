@@ -26,3 +26,10 @@ Settings ← Secrets and variables ← Actions ← أضف `EXCEL_SHARE_URL` با
 
 مشروع مستقل داخل المجلد [`team-presence/`](team-presence/) (Next.js + Supabase): حالة الفريق لحظياً، حساب ساعات العمل، وإدارة المستخدمين.
 التفاصيل والتشغيل والرفع على Vercel في [`team-presence/README.md`](team-presence/README.md).
+
+---
+
+## نظام تقييم الأداء الوظيفي
+
+مشروع مستقل داخل المجلد [`performance-eval/`](performance-eval/) (Next.js + PostgreSQL مع Row Level Security): تقييم الموظف لمديره، والمدير لموظفيه، والموارد البشرية للجميع، مع دورات تقييم ونتائج موزونة وتصدير Excel/PDF.
+التفاصيل والتشغيل في [`performance-eval/README.md`](performance-eval/README.md).
