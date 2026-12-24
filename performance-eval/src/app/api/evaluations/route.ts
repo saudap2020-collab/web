@@ -1,5 +1,6 @@
 import { api, body, uuid } from "@/lib/api";
-import { TYPE_FOR_ROLE } from "@/lib/labels";
+import { HttpError } from "@/lib/db";
+import { EVAL_TYPES, type EvalType } from "@/lib/labels";
 
 // قائمة تقييماتي أنا (كمقيِّم) — لا تشمل أبداً التقييمات المكتوبة عني
 export const GET = api(async ({ db, me }) => {
@@ -15,13 +16,14 @@ export const GET = api(async ({ db, me }) => {
   return { evaluations: rows };
 });
 
-// بدء تقييم (أو إرجاع المسودة الموجودة). نوع التقييم يُحدَّد من دور المستخدم،
+// بدء تقييم (أو إرجاع المسودة الموجودة). نوع التقييم يحدده المستخدم،
 // وقاعدة البيانات (RLS + Trigger) ترفض أي علاقة غير مسموحة → 403
 export const POST = api(async ({ db, me, req }) => {
-  const b = await body<{ cycleId?: string; evaluateeId?: string }>(req);
+  const b = await body<{ cycleId?: string; evaluateeId?: string; type?: string }>(req);
+  if (!EVAL_TYPES.includes(b.type as EvalType)) throw new HttpError(400, "نوع التقييم غير صالح");
+  const type = b.type as EvalType;
   const cycleId = uuid(b.cycleId, "الدورة");
   const evaluateeId = uuid(b.evaluateeId, "الموظف");
-  const type = TYPE_FOR_ROLE[me.role];
   const existing = await db.query(
     `select id from pe.evaluations where cycle_id = $1 and type = $2 and evaluator_id = $3 and evaluatee_id = $4`,
     [cycleId, type, me.id, evaluateeId],

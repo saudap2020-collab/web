@@ -3,7 +3,7 @@ import Link from "next/link";
 import { pageQuery } from "@/lib/session";
 import { HttpError } from "@/lib/db";
 import { getScale, hrResults, listCycles, n, pickCycle } from "@/lib/queries";
-import { TYPE_LABEL, fmt, fmtDateTime, ratingFor, type EvalType } from "@/lib/labels";
+import { LEVEL_LABEL, TYPE_LABEL, fmt, fmtDateTime, ratingFor, type EvalType, type Level } from "@/lib/labels";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/status-badge";
 import { ParamSelect } from "@/components/filters";
@@ -16,7 +16,7 @@ export default async function EmployeeFile({ params, searchParams }: { params: P
   const d = await pageQuery(async (db) => {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(403, "غير مصرح");
     const u = await db.query(
-      `select u.full_name, u.email, u.role, u.job_title, u.employee_no, d.name department, m.full_name manager_name
+      `select u.full_name, u.email, u.level, u.job_title, u.employee_no, d.name department, m.full_name manager_name
          from pe.users u left join pe.departments d on d.id = u.department_id left join pe.users m on m.id = u.manager_id where u.id = $1`, [id]);
     if (!u.rows[0]) throw new HttpError(403, "غير مصرح");
     const cycles = await listCycles(db);
@@ -27,7 +27,7 @@ export default async function EmployeeFile({ params, searchParams }: { params: P
         where e.cycle_id = $1 and e.evaluatee_id = $2 order by e.type, ev.full_name`, [cycle.id, id])).rows : [];
     const result = cycle ? (await hrResults(db, cycle.id)).find((r) => r.employee_id === id) : undefined;
     return { user: u.rows[0], cycles, cycle, evals, result, scale: await getScale(db) };
-  }, ["hr"]);
+  }, "hr");
 
   return (
     <div className="space-y-5">
@@ -35,7 +35,7 @@ export default async function EmployeeFile({ params, searchParams }: { params: P
         <div>
           <Link href={`/hr/reports?cycle=${d.cycle?.id ?? ""}`} className="text-sm text-muted-foreground hover:underline">→ النتائج</Link>
           <h1 className="text-2xl font-bold">{d.user.full_name}</h1>
-          <p className="text-sm text-muted-foreground">{[d.user.job_title, d.user.department, d.user.manager_name && `المدير: ${d.user.manager_name}`, d.user.employee_no].filter(Boolean).join(" · ")}</p>
+          <p className="text-sm text-muted-foreground">{[LEVEL_LABEL[d.user.level as Level], d.user.job_title, d.user.department, d.user.manager_name && `المدير: ${d.user.manager_name}`, d.user.employee_no].filter(Boolean).join(" · ")}</p>
         </div>
         <ParamSelect name="cycle" label="الدورة" value={d.cycle?.id ?? ""} options={d.cycles.map((c) => ({ value: c.id, label: c.name }))} />
       </div>
@@ -45,7 +45,7 @@ export default async function EmployeeFile({ params, searchParams }: { params: P
           <Box label="تقييم المدير (من 100)" value={fmt(d.result.manager_score)} sub={`× ${d.cycle.manager_weight}%`} />
           <Box label="تقييم HR (من 100)" value={fmt(d.result.hr_score)} sub={`× ${d.cycle.hr_weight}%`} />
           <Box label="النتيجة النهائية" value={fmt(d.result.final_score)} sub={d.result.rating ?? "غير مكتمل"} strong />
-          {d.user.role === "manager" && <Box label="تقييم موظفيه له" value={fmt(d.result.as_manager_score)} sub={ratingFor(d.result.as_manager_score, d.scale) ?? `${d.result.as_manager_submitted} تقييم`} />}
+          {d.result.as_manager_expected + d.result.as_manager_submitted > 0 && <Box label="تقييم موظفيه له" value={fmt(d.result.as_manager_score)} sub={ratingFor(d.result.as_manager_score, d.scale) ?? `${d.result.as_manager_submitted} تقييم`} />}
         </div>
       )}
 

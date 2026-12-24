@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { CycleBadge } from "@/components/status-badge";
 import { NewCycleForm } from "./new-cycle-form";
 
-export const metadata: Metadata = { title: "الدورات والأسئلة" };
+export const metadata: Metadata = { title: "دورات التقييم" };
 
 export default async function CyclesPage() {
   const d = await pageQuery(async (db) => {
@@ -19,12 +19,12 @@ export default async function CyclesPage() {
          from pe.cycles c`);
     const counts = Object.fromEntries(rows.map((r) => [r.id, r]));
     return { cycles, counts };
-  }, ["hr"]);
+  }, "hr");
   return (
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-bold">دورات التقييم</h1>
-        <p className="text-sm text-muted-foreground">لكل دورة تاريخ بداية ونهاية وأوزان وأسئلة خاصة بها. بعد إغلاق الدورة أو انتهاء تاريخها لا يمكن تعديل التقييمات.</p>
+        <p className="text-sm text-muted-foreground">لكل دورة تاريخ بداية ونهاية وبنود وأوزان خاصة بها (تُعدَّل من صفحة «البنود والأوزان» لصاحب الصلاحية فقط). بعد إغلاق الدورة أو انتهاء تاريخها لا يمكن تعديل التقييمات.</p>
       </div>
       <Card>
         <CardContent className="px-0 sm:px-0">
@@ -35,7 +35,7 @@ export default async function CyclesPage() {
                 <TableHead>الحالة</TableHead>
                 <TableHead className="hidden sm:table-cell">الفترة</TableHead>
                 <TableHead className="hidden md:table-cell">الأوزان</TableHead>
-                <TableHead>الأسئلة / التقييمات</TableHead>
+                <TableHead>البنود / التقييمات</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

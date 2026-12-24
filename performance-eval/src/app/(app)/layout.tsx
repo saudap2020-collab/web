@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { currentUser } from "@/lib/session";
-import { ROLE_LABEL } from "@/lib/labels";
+import { LEVEL_LABEL } from "@/lib/labels";
 import { IdleLogout } from "@/components/idle-logout";
 import { LogoutButton, NavLinks } from "@/components/nav";
 
@@ -11,12 +11,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const links = [
     { href: "/dashboard", label: "لوحتي" },
     { href: "/evaluations", label: "تقييماتي" },
-    ...(me.role === "hr"
+    ...(me.can_manage_criteria ? [{ href: "/criteria", label: "البنود والأوزان" }] : []),
+    ...(me.is_hr
       ? [
           { href: "/hr/reports", label: "النتائج والتقارير" },
           { href: "/hr/evaluations", label: "جميع التقييمات" },
           { href: "/hr/users", label: "المستخدمون والأقسام" },
-          { href: "/hr/cycles", label: "الدورات والأسئلة" },
+          { href: "/hr/cycles", label: "دورات التقييم" },
           { href: "/hr/audit", label: "سجل العمليات" },
           { href: "/hr/settings", label: "الإعدادات" },
         ]
@@ -36,7 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <div className="flex items-center gap-2 text-sm">
               <Link href="/account" className="text-end leading-tight hover:underline">
                 <span className="block font-medium">{me.full_name}</span>
-                <span className="block text-xs text-muted-foreground">{ROLE_LABEL[me.role]}</span>
+                <span className="block text-xs text-muted-foreground">{LEVEL_LABEL[me.level]}{me.is_hr ? " · الموارد البشرية" : ""}</span>
               </Link>
               <LogoutButton />
             </div>

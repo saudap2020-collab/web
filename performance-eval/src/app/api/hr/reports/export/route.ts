@@ -17,4 +17,4 @@ export const GET = api(async ({ db, req }) => {
       "cache-control": "no-store",
     },
   });
-}, { roles: ["hr"] });
+}, { need: "hr" });

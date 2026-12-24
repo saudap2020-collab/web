@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Download, FileText } from "lucide-react";
 import { pageQuery } from "@/lib/session";
 import { getScale, hrResults, listCycles, listDepartments, listManagers, pickCycle } from "@/lib/queries";
-import { fmt, ratingFor } from "@/lib/labels";
+import { LEVEL_LABEL, fmt, ratingFor } from "@/lib/labels";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -25,12 +25,12 @@ export default async function Reports({ searchParams }: { searchParams: SP }) {
       listDepartments(db), listManagers(db), getScale(db),
     ]);
     return { cycles, cycle, results, departments, managers, scale };
-  }, ["hr"]);
+  }, "hr");
   const { cycle, results, scale } = d;
   const complete = results.filter((r) => r.final_score !== null);
   const avg = complete.length ? complete.reduce((s, r) => s + (r.final_score ?? 0), 0) / complete.length : null;
   const dist = scale.map((s) => ({ label: s.label, count: complete.filter((r) => r.rating === s.label).length }));
-  const mgrs = results.filter((r) => r.role === "manager");
+  const mgrs = results.filter((r) => r.as_manager_expected > 0 || r.as_manager_submitted > 0);
   const qs = new URLSearchParams(Object.entries({ cycle: cycle?.id ?? "", department: sp.department ?? "", manager: sp.manager ?? "" }).filter(([, v]) => v));
 
   return (
@@ -98,7 +98,7 @@ export default async function Reports({ searchParams }: { searchParams: SP }) {
                 <TableRow key={r.employee_id}>
                   <TableCell>
                     <Link href={`/hr/employees/${r.employee_id}?cycle=${cycle?.id}`} className="font-medium text-primary hover:underline">{r.full_name}</Link>
-                    <span className="block text-xs text-muted-foreground">{r.job_title}{r.role === "manager" ? " · مدير" : ""}</span>
+                    <span className="block text-xs text-muted-foreground">{[LEVEL_LABEL[r.level], r.job_title].filter(Boolean).join(" · ")}</span>
                   </TableCell>
                   <TableCell className="hidden md:table-cell">{r.department_name ?? "—"}</TableCell>
                   <TableCell className="hidden md:table-cell">{r.manager_name ?? "—"}</TableCell>

@@ -22,9 +22,19 @@ try {
     await client.query("drop schema if exists pe cascade");
   }
   const dir = path.join(root, "db", "migrations");
+  // تتبّع الـ migrations المطبّقة حتى لا يُعاد تشغيلها
+  const has = async (rel) => (await client.query("select to_regclass($1) r", [rel])).rows[0].r !== null;
+  const applied = new Set();
+  if (await has("pe.schema_migrations")) {
+    for (const r of (await client.query("select name from pe.schema_migrations")).rows) applied.add(r.name);
+  } else if (await has("pe.users")) {
+    applied.add("001_schema.sql").add("002_security.sql"); // قاعدة قديمة قبل جدول التتبّع
+  }
   for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
+    if (applied.has(f)) { console.log("• (مطبّق مسبقاً)", f); continue; }
     console.log("• migration:", f);
     await client.query(readFileSync(path.join(dir, f), "utf8"));
+    if (await has("pe.schema_migrations")) await client.query("insert into pe.schema_migrations (name) values ($1) on conflict do nothing", [f]);
   }
   if (process.env.PE_APP_PASSWORD) {
     console.log("• تفعيل دخول الدور pe_app");

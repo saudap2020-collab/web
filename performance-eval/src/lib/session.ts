@@ -3,7 +3,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { forbidden, redirect } from "next/navigation";
 import type { PoolClient } from "pg";
-import { HttpError, withSession, type Me, type Role } from "./db";
+import { HttpError, hasAccess, withSession, type Access, type Me } from "./db";
 
 export const SESSION_COOKIE = "pe_session";
 
@@ -12,11 +12,11 @@ export async function sessionToken() {
 }
 
 /** للصفحات: يشغّل استعلامات باسم المستخدم، ويحوّل لتسجيل الدخول أو صفحة 403 */
-export async function pageQuery<T>(fn: (db: PoolClient, me: Me) => Promise<T>, roles?: Role[]): Promise<T> {
+export async function pageQuery<T>(fn: (db: PoolClient, me: Me) => Promise<T>, need?: Access): Promise<T> {
   const token = await sessionToken();
   try {
     return await withSession(token, async (db, me) => {
-      if (roles && !roles.includes(me.role)) throw new HttpError(403, "غير مصرح");
+      if (!hasAccess(me, need)) throw new HttpError(403, "غير مصرح");
       return fn(db, me);
     });
   } catch (e) {

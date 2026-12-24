@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
-export function StartEvaluationButton({ cycleId, evaluateeId, label = "ابدأ التقييم" }: { cycleId: string; evaluateeId: string; label?: string }) {
+export function StartEvaluationButton({ cycleId, evaluateeId, type, label = "ابدأ التقييم" }: { cycleId: string; evaluateeId: string; type: string; label?: string }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   return (
@@ -17,7 +17,7 @@ export function StartEvaluationButton({ cycleId, evaluateeId, label = "ابدأ 
         const res = await fetch("/api/evaluations", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ cycleId, evaluateeId }),
+          body: JSON.stringify({ cycleId, evaluateeId, type }),
         });
         const j = await res.json().catch(() => ({}));
         if (!res.ok) {

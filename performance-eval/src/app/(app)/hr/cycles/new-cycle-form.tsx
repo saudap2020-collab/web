@@ -12,7 +12,7 @@ import { CYCLE_KIND } from "@/lib/labels";
 import { send } from "@/lib/client";
 
 export function CycleFields({ value, onChange }: {
-  value: { name: string; kind: string; start_date: string; end_date: string; manager_weight: number | string; hr_weight: number | string };
+  value: { name: string; kind: string; start_date: string; end_date: string };
   onChange: (v: Partial<typeof value>) => void;
 }) {
   return (
@@ -25,14 +25,6 @@ export function CycleFields({ value, onChange }: {
       </div>
       <div className="space-y-1"><Label>تاريخ البداية</Label><Input type="date" required value={value.start_date} onChange={(e) => onChange({ start_date: e.target.value })} /></div>
       <div className="space-y-1"><Label>تاريخ النهاية</Label><Input type="date" required value={value.end_date} onChange={(e) => onChange({ end_date: e.target.value })} /></div>
-      <div className="space-y-1"><Label>وزن تقييم المدير %</Label>
-        <Input type="number" min={0} max={100} step="any" dir="ltr" required value={value.manager_weight}
-          onChange={(e) => onChange({ manager_weight: e.target.value, hr_weight: e.target.value === "" ? "" : String(100 - Number(e.target.value)) })} />
-      </div>
-      <div className="space-y-1"><Label>وزن تقييم الموارد البشرية %</Label>
-        <Input type="number" min={0} max={100} step="any" dir="ltr" required value={value.hr_weight}
-          onChange={(e) => onChange({ hr_weight: e.target.value, manager_weight: e.target.value === "" ? "" : String(100 - Number(e.target.value)) })} />
-      </div>
     </>
   );
 }
@@ -40,7 +32,7 @@ export function CycleFields({ value, onChange }: {
 export function NewCycleForm({ cycles }: { cycles: { id: string; name: string }[] }) {
   const router = useRouter();
   const y = new Date().getFullYear();
-  const [v, setV] = useState({ name: "", kind: "annual", start_date: `${y}-01-01`, end_date: `${y}-12-31`, manager_weight: "90" as number | string, hr_weight: "10" as number | string, copy_from: cycles[0]?.id ?? "" });
+  const [v, setV] = useState({ name: "", kind: "annual", start_date: `${y}-01-01`, end_date: `${y}-12-31`, copy_from: cycles[0]?.id ?? "" });
   return (
     <Card>
       <CardHeader><CardTitle>دورة جديدة</CardTitle></CardHeader>
@@ -51,15 +43,15 @@ export function NewCycleForm({ cycles }: { cycles: { id: string; name: string }[
             e.preventDefault();
             const j = await send("/api/hr/cycles", "POST", { ...v, copy_from: v.copy_from || null });
             if (j) {
-              toast.success("تم إنشاء الدورة كمسودة — راجع الأسئلة ثم افتحها");
+              toast.success("تم إنشاء الدورة كمسودة — راجع البنود والأوزان ثم افتحها");
               router.push(`/hr/cycles/${j.id}`);
             }
           }}
         >
           <CycleFields value={v} onChange={(p) => setV((s) => ({ ...s, ...p }))} />
-          <div className="space-y-1"><Label>نسخ الأسئلة من</Label>
+          <div className="space-y-1"><Label>نسخ البنود والأوزان من</Label>
             <select className={selectClass + " sm:w-full"} value={v.copy_from} onChange={(e) => setV({ ...v, copy_from: e.target.value })}>
-              <option value="">— بدون (سأستورد ملف إكسل) —</option>
+              <option value="">— بدون (تُضاف من صفحة البنود والأوزان) —</option>
               {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>

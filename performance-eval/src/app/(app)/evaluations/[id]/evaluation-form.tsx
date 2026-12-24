@@ -126,11 +126,6 @@ export function EvaluationForm({ evaluation, scale, editable }: { evaluation: Ev
                         <span className="ltr-nums text-lg font-semibold">{fmt(val)}</span>
                       )}
                     </label>
-                    {editable && (
-                      <input type="range" min={0} max={100} step={1} aria-hidden tabIndex={-1}
-                        className="w-full flex-1 accent-[var(--primary)] sm:w-auto"
-                        value={val ?? 0} onChange={(e) => update(q.id, { score: e.target.value })} />
-                    )}
                     <span className={cn("rounded-full px-2 py-0.5 text-xs", val === null || bad ? "text-muted-foreground" : "bg-primary/10 text-primary")}>
                       {bad ? "0 – 100 فقط" : ratingFor(val, scale) ?? "بدون درجة"}
                     </span>

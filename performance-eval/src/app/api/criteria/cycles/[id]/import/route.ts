@@ -43,7 +43,7 @@ export const POST = api<{ id: string }>(async ({ db, req, params }) => {
       await db.query(`update pe.questions set is_active = false where cycle_id = $1 and type = $2 and is_active`, [cycleId, t]);
       let i = 1;
       for (const q of parsed.groups[t]!.questions) {
-        await db.query(`insert into pe.questions (cycle_id, type, text, weight, sort_order) values ($1, $2, $3, $4, $5)`, [cycleId, t, q.text, q.weight, i++]);
+        await db.query(`insert into pe.questions (cycle_id, type, text, weight, sort_order, target_level) values ($1, $2, $3, $4, $5, $6)`, [cycleId, t, q.text, q.weight, i++, q.level ?? null]);
       }
     }
     if (weights) await db.query(`update pe.cycles set manager_weight = $2, hr_weight = $3 where id = $1`, [cycleId, weights.mw, weights.hw]);
@@ -55,4 +55,4 @@ export const POST = api<{ id: string }>(async ({ db, req, params }) => {
     }
   }
   return { dryRun, groups: parsed.groups, scale: parsed.scale, weights, warnings: parsed.warnings };
-}, { roles: ["hr"] });
+}, { need: "criteria" });

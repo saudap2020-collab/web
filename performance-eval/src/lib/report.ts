@@ -2,7 +2,7 @@ import "server-only";
 import type { PoolClient } from "pg";
 import { HttpError } from "./db";
 import { getScale, hrResults, type ResultRow } from "./queries";
-import { PROGRESS_LABEL, TYPE_LABEL, fmt, fmtDate, ratingFor, type EvalType, type ProgressStatus } from "./labels";
+import { LEVEL_LABEL, PROGRESS_LABEL, TYPE_LABEL, fmt, fmtDate, ratingFor, type EvalType, type ProgressStatus } from "./labels";
 import { buildWorkbook } from "./excel";
 import { RtlPdf } from "./pdf";
 
@@ -23,7 +23,7 @@ async function load(db: PoolClient, f: ReportFilter) {
     ...names,
     `تاريخ التصدير ${fmtDate(new Date())}`,
   ].join(" · ");
-  const managers = results.filter((r) => r.role === "manager");
+  const managers = results.filter((r) => r.as_manager_expected > 0 || r.as_manager_submitted > 0);
   return { cycle, results, scale, subtitle, managers };
 }
 
@@ -37,6 +37,7 @@ export async function exportExcel(db: PoolClient, f: ReportFilter): Promise<{ bu
        from pe.evaluations e
        join pe.users ev on ev.id = e.evaluator_id join pe.users ee on ee.id = e.evaluatee_id
        join pe.questions q on q.cycle_id = e.cycle_id and q.type = e.type and q.is_active
+                         and (q.target_level is null or q.target_level = e.evaluatee_level)
        left join pe.answers a on a.evaluation_id = e.id and a.question_id = q.id
       where e.cycle_id = $1 and e.evaluatee_id = any($2::uuid[])
       order by ee.full_name, e.type, ev.full_name, q.sort_order`,
@@ -49,7 +50,7 @@ export async function exportExcel(db: PoolClient, f: ReportFilter): Promise<{ bu
       title: `النتائج النهائية — ${cycle.name}`,
       subtitle,
       columns: [
-        { header: "الرقم الوظيفي", width: 12 }, { header: "الموظف", width: 22 }, { header: "المسمى", width: 20 },
+        { header: "الرقم الوظيفي", width: 12 }, { header: "الموظف", width: 22 }, { header: "المسمى", width: 20 }, { header: "المستوى", width: 18 },
         { header: "القسم", width: 18 }, { header: "المدير المباشر", width: 20 },
         { header: "حالة تقييم المدير", width: 16 }, { header: "نتيجة المدير (من 100)", width: 14, numFmt: "0.00" },
         { header: "حالة تقييم HR", width: 16 }, { header: "نتيجة HR (من 100)", width: 14, numFmt: "0.00" },
@@ -57,7 +58,7 @@ export async function exportExcel(db: PoolClient, f: ReportFilter): Promise<{ bu
         { header: "النتيجة النهائية", width: 13, numFmt: "0.00" }, { header: "التقدير", width: 16 },
       ],
       rows: results.map((r) => [
-        r.employee_no, r.full_name, r.job_title, r.department_name, r.manager_name,
+        r.employee_no, r.full_name, r.job_title, LEVEL_LABEL[r.level], r.department_name, r.manager_name,
         st(r.manager_eval_status), num(r.manager_score), st(r.hr_eval_status), num(r.hr_score),
         r.manager_score === null ? null : Math.round(r.manager_score * cycle.manager_weight) / 100,
         r.hr_score === null ? null : Math.round(r.hr_score * cycle.hr_weight) / 100,

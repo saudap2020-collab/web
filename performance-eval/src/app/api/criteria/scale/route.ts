@@ -11,4 +11,4 @@ export const PUT = api(async ({ db, req }) => {
   await db.query(`delete from pe.rating_scale`);
   for (const r of rows) await db.query(`insert into pe.rating_scale (min_score, label, description) values ($1, $2, $3)`, [r.min, r.label, r.desc]);
   return { ok: true };
-}, { roles: ["hr"] });
+}, { need: "criteria" });

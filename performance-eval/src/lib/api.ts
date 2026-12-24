@@ -1,23 +1,23 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import type { PoolClient } from "pg";
-import { HttpError, withSession, type Me, type Role } from "./db";
+import { HttpError, hasAccess, withSession, type Access, type Me } from "./db";
 import { SESSION_COOKIE } from "./session";
 
 type Handler<C> = (ctx: { db: PoolClient; me: Me; req: NextRequest; params: C }) => Promise<Response | unknown>;
 
 /**
- * غلاف لكل نقاط الـ API: جلسة + دور + تحويل الأخطاء لرموز HTTP (401/403/400/409).
+ * غلاف لكل نقاط الـ API: جلسة + صلاحية + تحويل الأخطاء لرموز HTTP (401/403/400/409).
  * أي بيانات خارج الصلاحية ترجع 403 (سواء موجودة أو لا، حتى لا نكشف وجودها).
  */
-export function api<C = Record<string, string>>(handler: Handler<C>, opts: { roles?: Role[] } = {}) {
+export function api<C = Record<string, string>>(handler: Handler<C>, opts: { need?: Access } = {}) {
   return async (req: NextRequest, ctx: { params: Promise<C> }) => {
     try {
       if (req.method !== "GET" && !sameOrigin(req)) throw new HttpError(403, "طلب من مصدر غير موثوق");
       const params = (await ctx?.params) ?? ({} as C);
       const token = req.cookies.get(SESSION_COOKIE)?.value;
       const out = await withSession(token, async (db, me) => {
-        if (opts.roles && !opts.roles.includes(me.role)) throw new HttpError(403, "غير مصرح لك بهذا الإجراء");
+        if (!hasAccess(me, opts.need)) throw new HttpError(403, "غير مصرح لك بهذا الإجراء");
         return handler({ db, me, req, params });
       });
       if (out instanceof Response) return out;

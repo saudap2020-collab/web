@@ -15,12 +15,12 @@ export const PATCH = api<{ id: string }>(async ({ db, req, params }) => {
   }
   const f = cycleFields(b);
   const r = await db.query(
-    `update pe.cycles set name = $2, kind = $3, start_date = $4, end_date = $5, manager_weight = $6, hr_weight = $7 where id = $1`,
-    [id, f.name, f.kind, f.start, f.end, f.mw, f.hw],
+    `update pe.cycles set name = $2, kind = $3, start_date = $4, end_date = $5 where id = $1`,
+    [id, f.name, f.kind, f.start, f.end],
   );
   if (!r.rowCount) throw new HttpError(403, "غير مصرح");
   return { ok: true };
-}, { roles: ["hr"] });
+}, { need: "hr" });
 
 export const DELETE = api<{ id: string }>(async ({ db, params }) => {
   const id = uuid(params.id);
@@ -28,4 +28,4 @@ export const DELETE = api<{ id: string }>(async ({ db, params }) => {
   if (rows[0].n > 0) throw new HttpError(409, "لا يمكن حذف دورة فيها تقييمات؛ أغلقها بدلاً من ذلك");
   await db.query(`delete from pe.cycles where id = $1`, [id]);
   return { ok: true };
-}, { roles: ["hr"] });
+}, { need: "hr" });

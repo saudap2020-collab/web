@@ -31,7 +31,7 @@ export default async function AllEvaluations({ searchParams }: { searchParams: S
          left join pe.evaluation_scores s on s.evaluation_id = e.id
         where ${where} order by e.updated_at desc limit 1000`, params);
     return { cycles, cycle, rows, departments: await listDepartments(db), managers: await listManagers(db) };
-  }, ["hr"]);
+  }, "hr");
 
   return (
     <div className="space-y-4">

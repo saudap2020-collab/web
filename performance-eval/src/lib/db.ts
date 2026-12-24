@@ -18,8 +18,17 @@ function pool(): Pool {
   return globalThis.__pePool;
 }
 
-export type Role = "employee" | "manager" | "hr";
-export type Me = { id: string; full_name: string; email: string; role: Role; idle_minutes: number };
+export type Level = "ceo" | "director" | "section_manager" | "employee";
+export type Me = {
+  id: string; full_name: string; email: string; level: Level;
+  is_hr: boolean; can_manage_criteria: boolean; manager_id: string | null; reports: number; idle_minutes: number;
+};
+/** شرط صلاحية: hr = صلاحية الموارد البشرية، criteria = صلاحية البنود والأوزان */
+export type Access = "hr" | "criteria";
+export function hasAccess(me: Me, need?: Access): boolean {
+  if (!need) return true;
+  return need === "hr" ? me.is_hr : me.can_manage_criteria;
+}
 
 /** خطأ يحمل رمز حالة HTTP */
 export class HttpError extends Error {

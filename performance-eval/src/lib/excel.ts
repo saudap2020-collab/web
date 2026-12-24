@@ -1,10 +1,10 @@
 import "server-only";
 import ExcelJS from "exceljs";
-import type { EvalType, ScaleRow } from "./labels";
-import { TYPE_LABEL } from "./labels";
+import type { EvalType, Level, ScaleRow } from "./labels";
+import { LEVELS, LEVEL_LABEL, TYPE_LABEL } from "./labels";
 
 export type ParsedTemplate = {
-  groups: Partial<Record<EvalType, { weight: number | null; questions: { text: string; weight: number }[] }>>;
+  groups: Partial<Record<EvalType, { weight: number | null; questions: { text: string; weight: number; level: Level | null }[] }>>;
   scale: ScaleRow[];
   warnings: string[];
 };
@@ -27,6 +27,17 @@ function cellNumber(v: ExcelJS.CellValue): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** عمود المستوى (اختياري): فارغ أو «الكل» = لكل المستويات */
+export function detectLevel(t: string): Level | null | undefined {
+  const v = t.replace(/\s+/g, " ").trim();
+  if (!v || /^(الكل|الجميع|كل المستويات|جميع المستويات)$/.test(v)) return null;
+  if (/رئيس|تنفيذي|مدير إدارات|ceo/i.test(v)) return "ceo";
+  if (/مدير\s*قسم|section/i.test(v)) return "section_manager";
+  if (/مدير\s*(ال)?إدارة|director/i.test(v)) return "director";
+  if (/موظف|employee/i.test(v)) return "employee";
+  return LEVELS.find((l) => l === v) ?? undefined;
+}
+
 /** يحدد نوع المجموعة من نص عنوان القسم */
 export function detectGroup(title: string): EvalType | null {
   const t = title.replace(/\s+/g, " ");
@@ -41,7 +52,7 @@ export function detectGroup(title: string): EvalType | null {
  * يقرأ ملف إكسل بنفس شكل "نموذج تقييم الأداء":
  * - عنوان قسم مثل «أولاً: تقييم المدير المباشر (90%)» أو «ثانياً: تقييم قسم الموارد البشرية (10%)»
  *   أو «ثالثاً: تقييم الموظف لمديره المباشر»
- * - تحته صفوف: م | معيار التقييم | الوزن
+ * - تحته صفوف: م | معيار التقييم | الوزن | المستوى (اختياري)
  * - جدول سلّم التقديرات: «96 – 100 | استثنائي | الوصف»
  */
 export async function parseTemplate(buf: ArrayBuffer): Promise<ParsedTemplate> {
@@ -77,7 +88,9 @@ export async function parseTemplate(buf: ArrayBuffer): Promise<ParsedTemplate> {
           out.warnings.push(`تم تجاهل «${texts[1].slice(0, 60)}» لأن وزنه غير صالح`);
           return;
         }
-        out.groups[current]!.questions.push({ text: texts[1].slice(0, 500), weight });
+        const level = detectLevel(texts[3] ?? "");
+        if (level === undefined) out.warnings.push(`المستوى «${texts[3]}» في «${texts[1].slice(0, 40)}» غير معروف — اعتُبر لكل المستويات`);
+        out.groups[current]!.questions.push({ text: texts[1].slice(0, 500), weight, level: level ?? null });
         return;
       }
 
@@ -113,13 +126,13 @@ const FONT = "Arial";
 /** تصدير الأسئلة والأوزان بنفس شكل ملف الإكسل (يصلح للتعديل ثم الاستيراد) */
 export async function buildTemplate(opts: {
   cycleName: string; managerWeight: number; hrWeight: number;
-  questions: { type: EvalType; text: string; weight: number }[]; scale: ScaleRow[];
+  questions: { type: EvalType; text: string; weight: number; target_level?: Level | null }[]; scale: ScaleRow[];
 }): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("نموذج التقييم", { views: [{ rightToLeft: true }] });
-  ws.columns = [{ width: 6 }, { width: 60 }, { width: 10 }];
+  ws.columns = [{ width: 6 }, { width: 60 }, { width: 10 }, { width: 26 }];
   ws.addRow([`نموذج تقييم الأداء — ${opts.cycleName}`]).font = { name: FONT, bold: true, size: 14 };
-  ws.addRow(["عدّل الأسئلة والأوزان ثم استوردي الملف من صفحة الدورة. لا تغيّري عناوين الأقسام."]).font = { name: FONT, italic: true, color: { argb: "FF6B7280" } };
+  ws.addRow(["عدّل البنود والأوزان ثم استورد الملف من صفحة «البنود والأوزان». لا تغيّر عناوين الأقسام. عمود المستوى اختياري: اتركه فارغاً ليطبَّق البند على كل المستويات، أو اكتب: رئيس تنفيذي / مدير إدارة / مدير قسم / موظف."]).font = { name: FONT, italic: true, color: { argb: "FF6B7280" } };
   const sections: { type: EvalType; title: string }[] = [
     { type: "manager_to_employee", title: `أولاً: تقييم المدير المباشر (${opts.managerWeight}%)` },
     { type: "hr_to_employee", title: `ثانياً: تقييم قسم الموارد البشرية (${opts.hrWeight}%)` },
@@ -128,20 +141,20 @@ export async function buildTemplate(opts: {
   for (const s of sections) {
     ws.addRow([]);
     const r = ws.addRow([s.title]);
-    ws.mergeCells(r.number, 1, r.number, 3);
+    ws.mergeCells(r.number, 1, r.number, 4);
     r.font = { name: FONT, bold: true };
     r.getCell(1).fill = SECTION_FILL;
-    const h = ws.addRow(["م", "معيار التقييم", "الوزن"]);
+    const h = ws.addRow(["م", "معيار التقييم", "الوزن", "المستوى (اختياري)"]);
     h.eachCell((c) => { c.fill = HEAD_FILL; c.font = { name: FONT, bold: true, color: { argb: "FFFFFFFF" } }; });
     opts.questions.filter((q) => q.type === s.type).forEach((q, i) => {
-      ws.addRow([i + 1, q.text, q.weight]).font = { name: FONT };
+      ws.addRow([i + 1, q.text, q.weight, q.target_level ? LEVEL_LABEL[q.target_level] : ""]).font = { name: FONT };
     });
   }
   ws.addRow([]);
   ws.addRow(["سلم التقديرات"]).font = { name: FONT, bold: true };
   const sh = ws.addRow(["", "الدرجة", "التقدير", "الوصف"]);
   sh.font = { name: FONT, bold: true };
-  ws.getColumn(4).width = 70;
+  ws.getColumn(4).width = 40;
   opts.scale.forEach((s, i) => {
     const max = i === 0 ? 100 : opts.scale[i - 1].min_score - 1;
     ws.addRow(["", `${s.min_score} – ${max}`, s.label, s.description ?? ""]).font = { name: FONT };

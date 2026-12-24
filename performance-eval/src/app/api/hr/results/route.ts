@@ -5,4 +5,4 @@ import { hrResults } from "@/lib/queries";
 export const GET = api(async ({ db, req }) => {
   const sp = new URL(req.url).searchParams;
   return { results: await hrResults(db, uuid(sp.get("cycle"), "الدورة"), { department: optUuid(sp.get("department")), manager: optUuid(sp.get("manager")) }) };
-}, { roles: ["hr"] });
+}, { need: "hr" });

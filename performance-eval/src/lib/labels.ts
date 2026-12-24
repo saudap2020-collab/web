@@ -1,12 +1,20 @@
 export type EvalType = "employee_to_manager" | "manager_to_employee" | "hr_to_employee";
 export type EvalStatus = "draft" | "submitted";
-export type Role = "employee" | "manager" | "hr";
+export type Level = "ceo" | "director" | "section_manager" | "employee";
 
-export const ROLE_LABEL: Record<Role, string> = { employee: "موظف", manager: "مدير", hr: "موارد بشرية" };
+/** المستويات من الأعلى للأدنى */
+export const LEVELS: Level[] = ["ceo", "director", "section_manager", "employee"];
+export const LEVEL_LABEL: Record<Level, string> = {
+  ceo: "رئيس تنفيذي / مدير إدارات",
+  director: "مدير إدارة",
+  section_manager: "مدير قسم",
+  employee: "موظف",
+};
+export const levelRank = (l: Level) => 4 - LEVELS.indexOf(l);
 
 export const TYPE_LABEL: Record<EvalType, string> = {
-  employee_to_manager: "تقييم الموظف لمديره",
-  manager_to_employee: "تقييم المدير للموظف",
+  employee_to_manager: "تقييم المدير المباشر",
+  manager_to_employee: "تقييم المدير لموظفيه",
   hr_to_employee: "تقييم الموارد البشرية",
 };
 export const TYPE_SHORT: Record<EvalType, string> = {
@@ -14,14 +22,13 @@ export const TYPE_SHORT: Record<EvalType, string> = {
   manager_to_employee: "مدير ← موظف",
   hr_to_employee: "HR ← موظف",
 };
+export const TYPE_HINT: Record<EvalType, string> = {
+  employee_to_manager: "يعبّيه كل شخص عن مديره المباشر — نتيجة مستقلة للمدير",
+  manager_to_employee: "يعبّيه المدير عن موظفيه المباشرين",
+  hr_to_employee: "يعبّيه موظف الموارد البشرية عن الجميع",
+};
 export const EVAL_TYPES: EvalType[] = ["manager_to_employee", "hr_to_employee", "employee_to_manager"];
 
-/** نوع التقييم الذي يعبّيه كل دور */
-export const TYPE_FOR_ROLE: Record<Role, EvalType> = {
-  employee: "employee_to_manager",
-  manager: "manager_to_employee",
-  hr: "hr_to_employee",
-};
 
 export const CYCLE_KIND: Record<string, string> = {
   annual: "سنوي",

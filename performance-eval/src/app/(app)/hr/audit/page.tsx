@@ -28,7 +28,7 @@ export default async function Audit({ searchParams }: { searchParams: Promise<{ 
     const { rows } = await db.query(
       `select id, at, actor_name, action, entity, entity_id, details from pe.audit_log where ${where} order by id desc limit $1 offset $2`, params);
     return rows;
-  }, ["hr"]);
+  }, "hr");
   const more = rows.length > PAGE;
   const qs = (p: number) => `?${new URLSearchParams({ ...(sp.entity ? { entity: sp.entity } : {}), page: String(p) })}`;
 

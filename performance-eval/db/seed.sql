@@ -1,6 +1,7 @@
 -- =====================================================================
 -- بيانات تجريبية لاختبار الصلاحيات — لا تُشغَّل على بيئة الإنتاج
 -- كلمة المرور لكل الحسابات: Demo@1234
+-- يتطلب migrations حتى 003_levels.sql
 -- =====================================================================
 
 -- سلّم التقديرات (من ملف الإكسل)
@@ -15,22 +16,31 @@ on conflict (min_score) do nothing;
 insert into pe.departments (id, name) values
   ('d0000000-0000-0000-0000-000000000001', 'الموارد البشرية'),
   ('d0000000-0000-0000-0000-000000000002', 'تقنية المعلومات'),
-  ('d0000000-0000-0000-0000-000000000003', 'المبيعات')
+  ('d0000000-0000-0000-0000-000000000003', 'المبيعات'),
+  ('d0000000-0000-0000-0000-000000000004', 'الإدارة التنفيذية')
 on conflict do nothing;
 
--- المدراء أولاً (لأن الموظفين يرتبطون بهم)
-insert into pe.users (id, email, full_name, role, department_id, manager_id, job_title, employee_no, password_hash) values
-  ('a0000000-0000-0000-0000-000000000001', 'hr@demo.local',       'نورة القحطاني',  'hr',      'd0000000-0000-0000-0000-000000000001', null, 'أخصائية موارد بشرية', 'HR-001', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10))),
-  ('b0000000-0000-0000-0000-000000000001', 'manager1@demo.local', 'خالد الشمري',    'manager', 'd0000000-0000-0000-0000-000000000002', null, 'مدير تقنية المعلومات', 'M-001', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10))),
-  ('b0000000-0000-0000-0000-000000000002', 'manager2@demo.local', 'سارة العتيبي',   'manager', 'd0000000-0000-0000-0000-000000000003', null, 'مديرة المبيعات',       'M-002', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10)))
+-- الهيكل: رئيس تنفيذي ← مدراء إدارات ← مدير قسم ← موظفون
+-- (يُضاف كل مستوى بعد مديره لأن قاعدة البيانات تتحقق أن المدير بمستوى أعلى)
+insert into pe.users (id, email, full_name, level, is_hr, can_manage_criteria, department_id, manager_id, job_title, employee_no, password_hash) values
+  ('b0000000-0000-0000-0000-000000000000', 'ceo@demo.local', 'عبدالرحمن السالم', 'ceo', false, false, 'd0000000-0000-0000-0000-000000000004', null, 'الرئيس التنفيذي', 'C-001', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10)))
 on conflict do nothing;
-
-insert into pe.users (id, email, full_name, role, department_id, manager_id, job_title, employee_no, password_hash) values
-  ('c0000000-0000-0000-0000-000000000001', 'emp1@demo.local', 'محمد الدوسري',   'employee', 'd0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'مطوّر برمجيات',     'E-101', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10))),
-  ('c0000000-0000-0000-0000-000000000002', 'emp2@demo.local', 'ريم الحربي',     'employee', 'd0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'محللة أنظمة',       'E-102', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10))),
-  ('c0000000-0000-0000-0000-000000000003', 'emp3@demo.local', 'عبدالله الزهراني', 'employee', 'd0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'مهندس دعم فني',    'E-103', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10))),
-  ('c0000000-0000-0000-0000-000000000004', 'emp4@demo.local', 'لمى المطيري',    'employee', 'd0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000002', 'أخصائية مبيعات',    'E-201', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10))),
-  ('c0000000-0000-0000-0000-000000000005', 'emp5@demo.local', 'فهد السبيعي',    'employee', 'd0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000002', 'مندوب مبيعات',      'E-202', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10)))
+insert into pe.users (id, email, full_name, level, is_hr, can_manage_criteria, department_id, manager_id, job_title, employee_no, password_hash) values
+  ('b0000000-0000-0000-0000-000000000001', 'manager1@demo.local', 'خالد الشمري',  'director', false, false, 'd0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000000', 'مدير إدارة تقنية المعلومات', 'M-001', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10))),
+  ('b0000000-0000-0000-0000-000000000002', 'manager2@demo.local', 'سارة العتيبي', 'director', false, false, 'd0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000000', 'مديرة إدارة المبيعات',      'M-002', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10))),
+  -- HR: صلاحية تُعطى لموظف. نورة عندها صلاحية البنود والأوزان، وهند HR فقط
+  ('a0000000-0000-0000-0000-000000000001', 'hr@demo.local',  'نورة القحطاني', 'employee', true, true,  'd0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000000', 'أخصائية موارد بشرية', 'HR-001', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10))),
+  ('a0000000-0000-0000-0000-000000000002', 'hr2@demo.local', 'هند الغامدي',   'employee', true, false, 'd0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000000', 'موظفة موارد بشرية',   'HR-002', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10)))
+on conflict do nothing;
+insert into pe.users (id, email, full_name, level, is_hr, can_manage_criteria, department_id, manager_id, job_title, employee_no, password_hash) values
+  ('b0000000-0000-0000-0000-000000000003', 'section1@demo.local', 'ياسر العنزي', 'section_manager', false, false, 'd0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'مدير قسم التطوير', 'S-001', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10)))
+on conflict do nothing;
+insert into pe.users (id, email, full_name, level, is_hr, can_manage_criteria, department_id, manager_id, job_title, employee_no, password_hash) values
+  ('c0000000-0000-0000-0000-000000000001', 'emp1@demo.local', 'محمد الدوسري',     'employee', false, false, 'd0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000003', 'مطوّر برمجيات',  'E-101', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10))),
+  ('c0000000-0000-0000-0000-000000000002', 'emp2@demo.local', 'ريم الحربي',       'employee', false, false, 'd0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000003', 'محللة أنظمة',    'E-102', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10))),
+  ('c0000000-0000-0000-0000-000000000003', 'emp3@demo.local', 'عبدالله الزهراني', 'employee', false, false, 'd0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'مهندس دعم فني',  'E-103', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10))),
+  ('c0000000-0000-0000-0000-000000000004', 'emp4@demo.local', 'لمى المطيري',      'employee', false, false, 'd0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000002', 'أخصائية مبيعات', 'E-201', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10))),
+  ('c0000000-0000-0000-0000-000000000005', 'emp5@demo.local', 'فهد السبيعي',      'employee', false, false, 'd0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000002', 'مندوب مبيعات',   'E-202', extensions.crypt('Demo@1234', extensions.gen_salt('bf', 10)))
 on conflict do nothing;
 
 -- دورة مفتوحة (تغطي تاريخ اليوم) ودورة سابقة مغلقة
@@ -68,75 +78,49 @@ begin
       (c, 'employee_to_manager', 'العدالة والموضوعية في التعامل وتوزيع المهام', 20, 4),
       (c, 'employee_to_manager', 'تقديم الملاحظات البنّاءة والتقدير على الإنجاز', 15, 5),
       (c, 'employee_to_manager', 'تطوير مهارات الفريق وإتاحة فرص التعلم', 10, 6);
+    -- مثال على بند خاص بمستوى: يظهر فقط عند تقييم مدراء الأقسام
+    insert into pe.questions (cycle_id, type, text, weight, sort_order, target_level) values
+      (c, 'manager_to_employee', 'قيادة فريق القسم وتوزيع المهام ومتابعة الإنجاز', 10, 10, 'section_manager');
   end loop;
 end $$;
 
--- تقييمات تجريبية في الدورة المفتوحة (لاختبار ما يراه كل دور)
-do $$
-declare
-  c   uuid := 'e0000000-0000-0000-0000-000000000001';
-  ev  uuid;
-  i   int;
-  q   record;
-  sc  numeric[];
+-- تقييمات تجريبية في الدورة المفتوحة (لاختبار ما يراه كل مستوى)
+create or replace function pe._seed_eval(c uuid, t pe.eval_type, ev uuid, ee uuid, scores numeric[], submit boolean, note text default null)
+returns void language plpgsql as $$
+declare v_id uuid; q record; i int := 1;
 begin
-  if exists (select 1 from pe.evaluations where cycle_id = c) then return; end if;
-
-  -- خالد (مدير) قيّم محمد — مُرسل
-  insert into pe.evaluations (cycle_id, type, evaluator_id, evaluatee_id, general_note)
-  values (c, 'manager_to_employee', 'b0000000-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000001', 'أداء ممتاز خلال العام')
-  returning id into ev;
-  sc := array[95, 90, 88, 92, 85, 80, 95, 90, 88]; i := 1;
-  for q in select id from pe.questions where cycle_id = c and type = 'manager_to_employee' order by sort_order loop
-    insert into pe.answers (evaluation_id, question_id, score, note) values (ev, q.id, sc[i], case when i = 5 then 'يحتاج تعمق أكثر في تحليل المشكلات' end);
+  insert into pe.evaluations (cycle_id, type, evaluator_id, evaluatee_id, general_note) values (c, t, ev, ee, note) returning evaluations.id into v_id;
+  for q in select qq.id from pe.questions qq, pe.evaluations e where e.id = v_id and qq.is_active and pe.question_applies(qq, e) order by qq.sort_order loop
+    exit when i > array_length(scores, 1);
+    insert into pe.answers (evaluation_id, question_id, score) values (v_id, q.id, scores[i]);
     i := i + 1;
   end loop;
-  update pe.evaluations set status = 'submitted' where id = ev;
-
-  -- خالد بدأ تقييم ريم — مسودة
-  insert into pe.evaluations (cycle_id, type, evaluator_id, evaluatee_id)
-  values (c, 'manager_to_employee', 'b0000000-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000002')
-  returning id into ev;
-  insert into pe.answers (evaluation_id, question_id, score)
-  select ev, id, 80 from pe.questions where cycle_id = c and type = 'manager_to_employee' order by sort_order limit 3;
-
-  -- سارة (مديرة) قيّمت لمى — مُرسل
-  insert into pe.evaluations (cycle_id, type, evaluator_id, evaluatee_id)
-  values (c, 'manager_to_employee', 'b0000000-0000-0000-0000-000000000002', 'c0000000-0000-0000-0000-000000000004')
-  returning id into ev;
-  insert into pe.answers (evaluation_id, question_id, score)
-  select ev, id, 78 from pe.questions where cycle_id = c and type = 'manager_to_employee';
-  update pe.evaluations set status = 'submitted' where id = ev;
-
-  -- HR قيّمت محمد ولمى — مُرسل
-  foreach ev in array array['c0000000-0000-0000-0000-000000000001'::uuid, 'c0000000-0000-0000-0000-000000000004'::uuid] loop
-    declare e2 uuid;
-    begin
-      insert into pe.evaluations (cycle_id, type, evaluator_id, evaluatee_id)
-      values (c, 'hr_to_employee', 'a0000000-0000-0000-0000-000000000001', ev) returning id into e2;
-      insert into pe.answers (evaluation_id, question_id, score)
-      select e2, id, case when ev = 'c0000000-0000-0000-0000-000000000001' then 100 else 70 end
-        from pe.questions where cycle_id = c and type = 'hr_to_employee';
-      update pe.evaluations set status = 'submitted' where id = e2;
-    end;
-  end loop;
-
-  -- محمد (موظف) قيّم مديره خالد — مُرسل
-  insert into pe.evaluations (cycle_id, type, evaluator_id, evaluatee_id)
-  values (c, 'employee_to_manager', 'c0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001')
-  returning id into ev;
-  insert into pe.answers (evaluation_id, question_id, score)
-  select ev, id, 85 from pe.questions where cycle_id = c and type = 'employee_to_manager';
-  update pe.evaluations set status = 'submitted' where id = ev;
-
-  -- لمى (موظفة) قيّمت مديرتها سارة — مُرسل
-  insert into pe.evaluations (cycle_id, type, evaluator_id, evaluatee_id)
-  values (c, 'employee_to_manager', 'c0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000002')
-  returning id into ev;
-  insert into pe.answers (evaluation_id, question_id, score)
-  select ev, id, 92 from pe.questions where cycle_id = c and type = 'employee_to_manager';
-  update pe.evaluations set status = 'submitted' where id = ev;
+  if submit then update pe.evaluations set status = 'submitted' where evaluations.id = v_id; end if;
 end $$;
+
+do $$
+declare
+  c uuid := 'e0000000-0000-0000-0000-000000000001';
+  hr uuid := 'a0000000-0000-0000-0000-000000000001';
+begin
+  if exists (select 1 from pe.evaluations where cycle_id = c) then return; end if;
+  -- مدير القسم ياسر قيّم محمد (مُرسل) وبدأ تقييم ريم (مسودة)
+  perform pe._seed_eval(c, 'manager_to_employee', 'b0000000-0000-0000-0000-000000000003', 'c0000000-0000-0000-0000-000000000001', array[95,90,88,92,85,80,95,90,88], true, 'أداء ممتاز خلال العام');
+  perform pe._seed_eval(c, 'manager_to_employee', 'b0000000-0000-0000-0000-000000000003', 'c0000000-0000-0000-0000-000000000002', array[80,80,80], false);
+  -- مدير الإدارة خالد قيّم مدير القسم ياسر (مُرسل — فيه بند خاص بمدراء الأقسام)
+  perform pe._seed_eval(c, 'manager_to_employee', 'b0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000003', array[90,90,90,90,90,90,90,90,90,85], true);
+  -- مديرة الإدارة سارة قيّمت لمى (مُرسل)
+  perform pe._seed_eval(c, 'manager_to_employee', 'b0000000-0000-0000-0000-000000000002', 'c0000000-0000-0000-0000-000000000004', array[78,78,78,78,78,78,78,78,78], true);
+  -- HR قيّمت محمد ولمى وياسر (مُرسل)
+  perform pe._seed_eval(c, 'hr_to_employee', hr, 'c0000000-0000-0000-0000-000000000001', array[100,100,100], true);
+  perform pe._seed_eval(c, 'hr_to_employee', hr, 'c0000000-0000-0000-0000-000000000004', array[70,70,70], true);
+  perform pe._seed_eval(c, 'hr_to_employee', hr, 'b0000000-0000-0000-0000-000000000003', array[95,90,90], true);
+  -- تقييم الموظفين لمدرائهم (مُرسل)
+  perform pe._seed_eval(c, 'employee_to_manager', 'c0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000003', array[85,85,85,85,85,85], true);
+  perform pe._seed_eval(c, 'employee_to_manager', 'c0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000002', array[92,92,92,92,92,92], true);
+  perform pe._seed_eval(c, 'employee_to_manager', 'b0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000001', array[80,80,80,80,80,80], true);
+end $$;
+drop function pe._seed_eval(uuid, pe.eval_type, uuid, uuid, numeric[], boolean, text);
 
 update pe.cycles set status = 'closed' where id = 'e0000000-0000-0000-0000-000000000002';
 -- سجل العمليات يبدأ نظيفاً بعد البيانات التجريبية
