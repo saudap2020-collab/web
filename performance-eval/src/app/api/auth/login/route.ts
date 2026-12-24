@@ -9,6 +9,15 @@ const REASONS: Record<string, string> = {
 };
 
 export async function POST(req: NextRequest) {
+  try {
+    return await login(req);
+  } catch (e) {
+    console.error("login: unexpected error", e);
+    return NextResponse.json({ error: dbSetupError(e) }, { status: 503 });
+  }
+}
+
+async function login(req: NextRequest) {
   const origin = req.headers.get("origin");
   if (origin && new URL(origin).host !== (req.headers.get("x-forwarded-host") ?? req.headers.get("host"))) {
     return NextResponse.json({ error: "طلب من مصدر غير موثوق" }, { status: 403 });
@@ -51,6 +60,7 @@ function dbSetupError(e: unknown): string {
   if (/tenant or user not found/i.test(msg)) return "خطأ في الإعداد: اسم المستخدم في DATABASE_URL لازم يكون pe_app.<رمز المشروع>";
   if (err?.code === "28000" || /not permitted to log in/i.test(msg)) return "خطأ في الإعداد: شغّل alter role pe_app with login password في Supabase";
   if (err?.code === "3F000" || err?.code === "42883" || err?.code === "42P01") return "خطأ في الإعداد: لم يتم تشغيل ملف setup.sql في Supabase";
+  if (/timeout|terminated/i.test(msg)) return "انتهت مهلة الاتصال بقاعدة البيانات: تأكد أن مشروع Supabase غير متوقف (Paused) وأن DATABASE_URL على منفذ 6543";
   if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|getaddrinfo/i.test(msg)) return "تعذر الوصول لقاعدة البيانات: تأكد من عنوان السيرفر في DATABASE_URL";
   if (/Invalid URL|invalid connection/i.test(msg)) return "خطأ في الإعداد: صيغة DATABASE_URL غير صحيحة (تأكد من عدم وجود مسافات أو رموز خاصة في كلمة المرور)";
   return `تعذر الاتصال بقاعدة البيانات (${err?.code ?? "خطأ غير معروف"})`;

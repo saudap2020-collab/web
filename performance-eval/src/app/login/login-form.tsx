@@ -18,13 +18,18 @@ export function LoginForm() {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: fd.get("email"), password: fd.get("password") }),
-    });
+    }).catch(() => null);
+    if (!res) {
+      setError("تعذر الاتصال بالسيرفر — تحقق من الإنترنت");
+      setPending(false);
+      return;
+    }
     if (res.ok) {
       window.location.assign("/dashboard");
       return;
     }
     const j = await res.json().catch(() => ({}));
-    setError(j.error ?? "تعذر تسجيل الدخول");
+    setError(j.error ?? (res.status === 504 ? "انتهت مهلة الاتصال بقاعدة البيانات (504) — تأكد أن مشروع Supabase يعمل وأن DATABASE_URL يستخدم Transaction pooler منفذ 6543" : `تعذر تسجيل الدخول (خطأ في السيرفر ${res.status})`));
     setPending(false);
   }
 

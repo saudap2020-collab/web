@@ -12,6 +12,7 @@ function pool(): Pool {
     globalThis.__pePool = new Pool({
       connectionString,
       max: Number(process.env.DB_POOL_MAX ?? 5),
+      connectionTimeoutMillis: 8000,
       ssl: process.env.DB_SSL === "false" || /127\.0\.0\.1|localhost/.test(connectionString) ? undefined : { rejectUnauthorized: false },
     });
   }
